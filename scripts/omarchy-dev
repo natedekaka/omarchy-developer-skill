@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# omarchy-dev — helper perintah singkat untuk Omarchy Developer skill
+#
+# Penggunaan:
+#   ./scripts/omarchy-dev <perintah> [argumen]
+#
+# Perintah:
+#   buat-tema <nama>
+#   buat-plugin <nama> [jenis]
+#   buat-agen <nama> <perangkat>
+#   fitur <nama>
+#   github <aksi>
+#   hubungkan <perangkat>
+#   validate <path>
+#   rilis <versi>
+#   dokter
+set -euo pipefail
+
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CMD="${1:-}"
+shift || true
+
+usage() {
+  echo "Penggunaan: omarchy-dev <perintah> [argumen]"
+  echo
+  echo "Perintah tersedia:"
+  echo "  buat-tema <nama>        Buat struktur tema Omarchy baru"
+  echo "  buat-plugin <nama> [jenis]  Buat plugin Omarchy (bar-widget, panel, overlay, menu, service, bar)"
+  echo "  buat-agen <nama> <perangkat>  Buat agen khusus untuk perangkat"
+  echo "  fitur <nama>            Kembangkan fitur Omarchy"
+  echo "  github <aksi>           Kontribusi GitHub (fork, branch, pr, issue, release)"
+  echo "  hubungkan <perangkat>   Panduan menghubungkan perangkat ke PC"
+  echo "  validate <path>         Validasi plugin/tema"
+  echo "  rilis <versi>           Siapkan rilis versi plugin"
+  echo "  dokter                  Diagnosis lingkungan/plugin"
+  exit 1
+}
+
+if [ -z "$CMD" ]; then
+  usage
+fi
+
+slugify() {
+  echo "$1" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | sed 's/[^a-z0-9-]//g'
+}
+
+case "$CMD" in
+  buat-tema)
+    NAME="${1:-}"
+    [ -n "$NAME" ] || usage
+    SLUG="$(slugify "$NAME")"
+    DIR="$HOME/.config/omarchy/themes/$SLUG"
+    mkdir -p "$DIR"
+    cat > "$DIR/colors.toml" <<EOF
+# Tema Omarchy: $NAME
+# Dihasilkan oleh omarchy-dev buat-tema
+
+[palette]
+background = "#1a1a1a"
+surface = "#2a2a2a"
+text = "#eaeaea"
+accent = "#7aa2f7"
+
+[wallpaper]
+count = 4
+source = "unduh"
+EOF
+    echo "OK: tema '$NAME' dibuat di $DIR"
+    echo "Selanjutnya: tambahkan wallpaper, lalu jalankan 'omarchy agent look theme'"
+    ;;
+
+  buat-plugin)
+    NAME="${1:-}"
+    KIND="${2:-bar-widget}"
+    [ -n "$NAME" ] || usage
+    SLUG="$(slugify "$NAME")"
+    DIR="$HOME/.config/omarchy/plugins/$SLUG"
+    mkdir -p "$DIR"
+    cat > "$DIR/manifest.json" <<EOF
+{
+  "id": "io.github.owner.$SLUG",
+  "name": "$NAME",
+  "kind": "$KIND",
+  "author": "Your Name",
+  "version": "0.1.0"
+}
+EOF
+    cat > "$DIR/AGENTS.md" <<EOF
+# $NAME ($KIND)
+
+Plugin Omarchy 4 Quattro yang dihasilkan oleh omarchy-dev.
+
+Ganti perilaku contoh di bawah ini dengan fitur yang diminta.
+Jangan mengubah berkas runtime shell Omarchy yang terinstal.
+EOF
+    echo "OK: plugin '$NAME' ($KIND) dibuat di $DIR"
+    echo "Selanjutnya: isi QML/manifest, jalankan 'omarchy plugin validate $DIR'"
+    ;;
+
+  buat-agen)
+    NAME="${1:-}"
+    DEVICE="${2:-}"
+    [ -n "$NAME" ] || usage
+    [ -n "$DEVICE" ] || usage
+    SLUG="$(slugify "$NAME")"
+    DIR="$HOME/.config/omarchy/plugins/$SLUG"
+    mkdir -p "$DIR"
+    cat > "$DIR/manifest.json" <<EOF
+{
+  "id": "io.github.owner.$SLUG",
+  "name": "$NAME",
+  "kind": "service",
+  "device": "$DEVICE",
+  "author": "Your Name",
+  "version": "0.1.0"
+}
+EOF
+    cat > "$DIR/AGENTS.md" <<EOF
+# Agen Perangkat: $NAME ($DEVICE)
+
+Agen khusus Omarchy untuk menghubungkan perangkat "$DEVICE" ke PC.
+
+Implementasikan deteksi dan pengaturan perangkat di sini.
+Gunakan environment variable untuk rahasia; jangan hardcoded password/token.
+EOF
+    echo "OK: agen '$NAME' untuk perangkat '$DEVICE' dibuat di $DIR"
+    echo "Selanjutnya: isi implementasi agen, lalu 'omarchy plugin validate $DIR'"
+    ;;
+
+  fitur)
+    NAME="${1:-}"
+    [ -n "$NAME" ] || usage
+    echo "OK: siapkan pengembangan fitur '$NAME'"
+    echo "Langkah: inspeksi struktur -> rancang -> scaffold -> isi -> validasi -> aktifkan -> kontribusi"
+    ;;
+
+  github)
+    ACTION="${1:-}"
+    [ -n "$ACTION" ] || usage
+    case "$ACTION" in
+      fork|branch|pr|issue|release)
+        echo "OK: aksi GitHub '$ACTION' siap dijalankan"
+        echo "Langkah: fork repo Omarchy -> buat branch -> buat perubahan -> buka PR -> sertakan bukti uji"
+        ;;
+      *)
+        echo "Aksi GitHub tidak dikenal: $ACTION (pilih: fork, branch, pr, issue, release)"
+        exit 1
+        ;;
+    esac
+    ;;
+
+  hubungkan)
+    DEVICE="${1:-}"
+    [ -n "$DEVICE" ] || usage
+    echo "OK: panduan menghubungkan '$DEVICE' ke PC"
+    case "$DEVICE" in
+      printer) echo "- Pastikan CUPS terinstal dan aktif; tambahkan printer melalui pengaturan sistem." ;;
+      docker) echo "- Instal Docker, tambahkan user ke group docker, lalu verifikasi 'docker ps'." ;;
+      mic|speaker) echo "- Gunakan pengaturan audio; pilih perangkat input/output yang sesuai." ;;
+      airbuds) echo "- Aktifkan Bluetooth, pasangkan airbuds, lalu pilih sebagai output audio." ;;
+      camera) echo "- Verifikasi kamera terdeteksi (misal /dev/video0) dan uji streaming." ;;
+      *) echo "- Lihat references/device-agents.md untuk menambahkan panduan '$DEVICE'." ;;
+    esac
+    ;;
+
+  validate)
+    PATH_ARG="${1:-}"
+    [ -n "$PATH_ARG" ] || usage
+    if command -v omarchy >/dev/null 2>&1; then
+      omarchy plugin validate "$PATH_ARG"
+    else
+      echo "Perintah 'omarchy' tidak ditemukan di PATH."
+      echo "Validasi manual: periksa manifest.json dan berkas QML di $PATH_ARG"
+    fi
+    ;;
+
+  rilis)
+    VERSION="${1:-}"
+    [ -n "$VERSION" ] || usage
+    echo "OK: persiapan rilis versi $VERSION"
+    echo "Langkah: sinkronkan versi dan tag -> CI -> preflight -> checksum -> aset rilis"
+    ;;
+
+  dokter)
+    echo "OK: diagnosis lingkungan/plugin"
+    echo "Perintah yang relevan: 'omarchy plugin validate <path>', 'omarchy agent look plugin'"
+    if command -v omarchy >/dev/null 2>&1; then
+      omarchy --version 2>/dev/null || true
+    fi
+    ;;
+
+  *)
+    echo "Perintah tidak dikenal: $CMD"
+    usage
+    ;;
+esac

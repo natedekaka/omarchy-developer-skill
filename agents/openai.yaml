@@ -1,0 +1,4 @@
+interface:
+  display_name: "Omarchy Developer"
+  short_description: "Pengembang Omarchy — buat tema, plugin, bar-widget, agen perangkat (printer, docker, mic, speaker, airbuds, kamera, dst.), kembangkan fitur Omarchy, dan kontribusi ke GitHub dengan perintah singkat"
+  default_prompt: "Use $omarchy-developer to create or develop an Omarchy feature, theme, plugin, device agent, or GitHub contribution using a short command."
