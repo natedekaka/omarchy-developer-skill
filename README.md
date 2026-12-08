@@ -117,6 +117,22 @@ Selanjutnya:
 4. Perbaiki yang ditandai perintah itu, lalu terapkan temanya:
    `omarchy theme set malam-ungu`
 
+**Warna ikon aplikasi ikut berubah — otomatis.** Begitu tema diterapkan,
+ikon aplikasi di dock dan peluncur digambar ulang mengikuti warna tema.
+Syaratnya hanya satu: set ikon yang sedang dipakai adalah set bawaan
+Omarchy (`papercraft` atau `arcade`). Bila set yang aktif adalah
+`original`, ikon asli tiap aplikasi tetap dipakai apa adanya dan tidak
+berubah warna. Periksa (dan ganti bila perlu) dengan:
+
+```bash
+omarchy icons list
+omarchy icons set papercraft
+```
+
+Warna ikonnya juga bisa Anda atur sendiri lewat kunci opsional
+`icon_main`, `icon_mark`, `icon_paper`, dan kawan-kawannya di
+`colors.toml` — tema tidak perlu membawa berkas ikon sendiri.
+
 > Tema terang? Tambahkan argumen kedua: `buat-tema salju light`
 > (defaultnya `dark`).
 

@@ -38,7 +38,7 @@ Panggil skill ini dengan `$omarchy-developer` dan sebutkan salah satu perintah s
 
 | Perintah singkat | Artinya |
 |---|---|
-| `buat-tema <nama>` | Buat struktur tema Omarchy baru (`colors.toml` + wallpaper). |
+| `buat-tema <nama>` | Buat struktur tema Omarchy baru (`colors.toml` + wallpaper; ikon aplikasi set Omarchy ikut berubah warna otomatis saat tema diterapkan). |
 | `buat-plugin <nama> [jenis]` | Buat plugin baru (bar-widget, panel, overlay, menu, service, bar). |
 | `buat-agen <nama> <perangkat>` | Buat agen khusus untuk perangkat (printer, docker, mic, speaker, airbuds, kamera, dst.). |
 | `fitur <nama>` | Kembangkan fitur baru atau perbaiki fitur Omarchy yang ada. |

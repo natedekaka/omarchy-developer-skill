@@ -297,7 +297,7 @@ case "$CMD" in
     done
 
     if [ -n "$TEMPLATE" ]; then
-      { printf '# Tema Omarchy: %s\n# Salinan templat stok (%s, %s) — ubah semua nilai warnanya.\n# Ikuti skill resmi omarchy-make-theme (kontras teks 7:1, warna 3:1).\n\n' "$NAME" "$TEMPLATE" "$MODE"
+      { printf '# Tema Omarchy: %s\n# Salinan templat stok (%s, %s) — ubah semua nilai warnanya.\n# Ikuti skill resmi omarchy-make-theme (kontras teks 7:1, warna 3:1).\n# Ikon aplikasi set ikon Omarchy digambar ulang mengikuti palet ini saat\n# tema diterapkan (omarchy icons list untuk memeriksa set yang aktif).\n\n' "$NAME" "$TEMPLATE" "$MODE"
         cat "$TEMPLATE"
       } > "$DIR/colors.toml"
       echo "OK: tema '$NAME' dibuat di $DIR"
@@ -311,6 +311,8 @@ case "$CMD" in
       cat > "$DIR/colors.toml" <<'EOF'
 # Tema Omarchy: palet dasar lengkap — ubah semua nilai untuk tema baru.
 # Ikuti skill resmi omarchy-make-theme (kontras teks 7:1, warna 3:1).
+# Ikon aplikasi set ikon Omarchy digambar ulang mengikuti palet ini saat
+# tema diterapkan (omarchy icons list untuk memeriksa set yang aktif).
 mode = "dark"
 
 accent = "#7aa2f7"
@@ -353,7 +355,13 @@ EOF
     echo "  2. Ubah nilai warna di colors.toml, lalu periksa tampilannya:"
     echo "     omarchy agent look theme $DIR"
     echo "  3. Bila bersih, terapkan: omarchy theme set $SLUG"
-    echo "Panduan lengkap: skill resmi omarchy-make-theme."
+    echo "  4. Ikon aplikasi di dock/launcher ikut berubah warna mengikuti palet"
+    echo "     tema otomatis selama set ikonnya set Omarchy (papercraft/arcade),"
+    echo "     bukan 'original'. Cek: omarchy icons list (ganti bila perlu:"
+    echo "     omarchy icons set papercraft). Warna ikon dapat diatur lewat kunci"
+    echo "     opsional icon_main, icon_mark, icon_paper, icon_body, icon_edge,"
+    echo "     icon_ink, icon_shadow, icon_contrast di colors.toml."
+    echo "Panduan lengkap: skill resmi omarchy-make-theme; ikon: bagian App Icons pada skill omarchy."
     ;;
 
   buat-plugin)
