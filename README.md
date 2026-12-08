@@ -6,7 +6,7 @@ Skill ini universal: bisa digunakan di PC mana pun yang memakai Omarchy + OpenCo
 
 ## Fitur
 
-- 🎨 **Buat tema** — scaffold tema Omarchy baru (`colors.toml` + background)
+- 🎨 **Buat tema** — scaffold tema Omarchy baru dari templat `colors.toml` stok (semua kunci wajib) + folder `backgrounds/`
 - 🧩 **Buat plugin** — scaffold plugin Omarchy 4 Quattro (bar-widget, panel, overlay, menu, service, bar)
 - 🔌 **Buat agen perangkat** — agen khusus untuk menghubungkan perangkat (printer, docker, mic, speaker, airbuds, kamera, dll.)
 - 🚀 **Kembangkan fitur** — alur kerja untuk fitur baru atau perbaikan fitur Omarchy
@@ -92,6 +92,26 @@ omarchy-developer/
 ├── README.md                # Dokumentasi (file ini)
 └── LICENSE                  # Lisensi
 ```
+
+## Sinkronisasi dengan skill resmi Omarchy
+
+Skill ini adalah pintasan berbahasa Indonesia di atas skill resmi Omarchy
+dari paket `omarchy-dev` (`omacom/omarchy` cabang `quattro`) — yaitu
+`omarchy`, `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`,
+`omarchy-make-game`, `omarchy-contribute`, dan `omarchy-diagnose-crash`
+yang terpasang di `/usr/share/omarchy/default/agents/skills/`.
+Skill resmi itulah sumber kebenaran format dan ter-update bersama paket
+Omarchy; skill ini tidak menggandakannya, hanya memetakan perintah singkat
+ke skill resmi terkait dan menambahkan panduan agen perangkat.
+
+Format scaffold `scripts/omarchy-dev` mengikuti format resmi tersebut:
+
+- **Tema**: `colors.toml` disalin dari tema stok bermode sama sehingga
+  semua kunci wajib ikut, plus folder `backgrounds/` untuk wallpaper.
+- **Plugin**: folder `<username>.<nama>` dengan `manifest.json`
+  `schemaVersion: 1`, `kinds`, dan `entryPoints` ke berkas QML
+  (`BarWidget.qml` untuk bar-widget, `Service.qml` untuk agen perangkat,
+  dst.), sehingga lolos `omarchy plugin validate`.
 
 ## Mengembangkan skill ini
 

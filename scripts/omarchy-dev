@@ -5,7 +5,7 @@
 #   ./scripts/omarchy-dev <perintah> [argumen]
 #
 # Perintah:
-#   buat-tema <nama>
+#   buat-tema <nama> [dark|light]
 #   buat-plugin <nama> [jenis]
 #   buat-agen <nama> <perangkat>
 #   fitur <nama>
@@ -14,6 +14,23 @@
 #   validate <path>
 #   rilis <versi>
 #   dokter
+#
+# Sinkronisasi dengan skill resmi Omarchy (DHH/omacom):
+#   Skill ini adalah pintasan berbahasa Indonesia + panduan agen perangkat.
+#   Format tema/plugin yang dihasilkan mengikuti skill resmi
+#   `omarchy-make-theme` dan `omarchy-make-plugin` (paket omarchy-dev,
+#   /usr/share/omarchy/default/agents/skills/) sebagai sumber kebenaran:
+#   - tema: salinan colors.toml stok dengan SEMUA kunci wajib + backgrounds/
+#   - plugin: folder <username>.<nama>, manifest schemaVersion 1,
+#     kinds (array), entryPoints ke berkas QML yang ada
+#   Untuk detail pengerjaan, ikuti skill resmi terkait (lihat SKILL.md).
+#
+# Variabel lingkungan:
+#   OMARCHY_PLUGIN_AUTHOR  Awalan id plugin bila nama tidak memuat titik.
+#                          Default: $(id -un), mis. buat-plugin cuaca
+#                          -> id "daniarsyah.cuaca". Atau teruskan id penuh:
+#                          buat-plugin natedekaka.cuaca
+
 set -euo pipefail
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,15 +41,18 @@ usage() {
   echo "Penggunaan: omarchy-dev <perintah> [argumen]"
   echo
   echo "Perintah tersedia:"
-  echo "  buat-tema <nama>        Buat struktur tema Omarchy baru"
-  echo "  buat-plugin <nama> [jenis]  Buat plugin Omarchy (bar-widget, panel, overlay, menu, service, bar)"
-  echo "  buat-agen <nama> <perangkat>  Buat agen khusus untuk perangkat"
-  echo "  fitur <nama>            Kembangkan fitur Omarchy"
-  echo "  github <aksi>           Kontribusi GitHub (fork, branch, pr, issue, release)"
-  echo "  hubungkan <perangkat>   Panduan menghubungkan perangkat ke PC"
-  echo "  validate <path>         Validasi plugin/tema"
-  echo "  rilis <versi>           Siapkan rilis versi plugin"
-  echo "  dokter                  Diagnosis lingkungan/plugin"
+  echo "  buat-tema <nama> [dark|light]  Buat tema dari templat colors.toml stok (semua kunci wajib)"
+  echo "  buat-plugin <nama> [jenis]     Buat plugin: folder <username>.<nama> + manifest schemaVersion 1 + QML"
+  echo "                                 jenis: bar-widget (default), panel, overlay, menu, service, bar"
+  echo "  buat-agen <nama> <perangkat>   Buat agen perangkat sebagai plugin service"
+  echo "  fitur <nama>                   Siapkan pengembangan fitur (ikuti skill resmi DHH terkait)"
+  echo "  github <aksi>                  fork|branch|pr|issue|release (ikuti skill omarchy-contribute)"
+  echo "  hubungkan <perangkat>          Panduan menghubungkan perangkat ke PC"
+  echo "  validate <path>                Validasi plugin (omarchy plugin validate) / tema (omarchy agent look theme)"
+  echo "  rilis <versi>                  Preflight rilis plugin"
+  echo "  dokter                         Diagnosis lingkungan: perintah omarchy, jq, git, plugin terpasang"
+  echo
+  echo "Env: OMARCHY_PLUGIN_AUTHOR=<username> untuk awalan id plugin."
   exit 1
 }
 
@@ -41,60 +61,349 @@ if [ -z "$CMD" ]; then
 fi
 
 slugify() {
-  echo "$1" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | sed 's/[^a-z0-9-]//g'
+  echo "$1" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | sed 's/[^a-z0-9-]//g; s/--*/-/g; s/^-//; s/-$//'
+}
+
+plugin_author() {
+  local a="${OMARCHY_PLUGIN_AUTHOR:-}"
+  if [ -z "$a" ]; then
+    a="$(id -un 2>/dev/null || echo omarchy)"
+  fi
+  slugify "$a"
+}
+
+# make_plugin_id <nama> -> "<username>.<slug>" ; nama bertitik dipakai apa adanya
+make_plugin_id() {
+  local name="$1"
+  if [[ "$name" == *.* ]]; then
+    echo "$(slugify "${name%%.*}").$(slugify "${name#*.}")"
+  else
+    echo "$(plugin_author).$(slugify "$name")"
+  fi
+}
+
+require_jq() {
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "Error: 'jq' tidak ditemukan (wajib di Omarchy untuk omarchy plugin validate)." >&2
+    echo "Pasang jq dulu, mis. melalui menu instalasi perangkat lunak Omarchy." >&2
+    exit 1
+  fi
+}
+
+# entry_key_and_file <jenis> -> "<entryPointKey> <berkasQML>" (tabel sama dengan omarchy-plugin-validate)
+entry_key_and_file() {
+  case "$1" in
+    bar)        echo "bar Bar.qml" ;;
+    bar-widget) echo "barWidget BarWidget.qml" ;;
+    menu)       echo "menu Menu.qml" ;;
+    overlay)    echo "overlay Overlay.qml" ;;
+    panel)      echo "panel Panel.qml" ;;
+    service)    echo "service Service.qml" ;;
+    *)          return 1 ;;
+  esac
+}
+
+write_plugin_qml() {
+  local kind="$1" dir="$2" id="$3" slug="$4"
+  case "$kind" in
+    bar-widget)
+      cat > "$dir/BarWidget.qml" <<EOF
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+// TODO: ganti label dan aksi dengan perilaku widget yang diminta.
+// Pola mengikuti skill resmi omarchy-make-plugin (contoh Counter).
+BarWidget {
+  id: root
+  moduleName: "$id"
+
+  // Ukuran widget mengikuti isi tombol (contoh Counter di skill resmi
+  // omarchy-make-plugin); tanpa ini widget berukuran 0x0 di bar.
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  // TODO: label awal; ikon glyph Nerd Font (set md-) ditulis langsung
+  // sebagai karakter di dalam string text, bukan digambar.
+  property string label: "$slug"
+
+  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    text: root.label
+    tooltipText: strings.t("tooltip")
+    onPressed: function(mouseButton) {
+      // TODO: aksi klik (kiri/kanan/tengah) atau buka PopupCard/Panel.
+    }
+  }
+}
+EOF
+      mkdir -p "$dir/i18n"
+      jq -n --arg t "$slug" '{tooltip: $t}' > "$dir/i18n/en.json"
+      ;;
+    panel)
+      cat > "$dir/Panel.qml" <<EOF
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+// TODO: implementasikan panel mengikuti plugin bawaan sebagai referensi,
+// mis. \$OMARCHY_PATH/shell/plugins/panels/clock/Panel.qml (Panel dari qs.Ui).
+// Cara cepat memulai: omarchy plugin clone omarchy.clock --edit
+// lalu ubah isinya. Baca juga skill resmi omarchy-make-plugin.
+Panel {
+  id: root
+}
+EOF
+      ;;
+    overlay)
+      cat > "$dir/Overlay.qml" <<EOF
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+// TODO: implementasikan overlay mengikuti plugin bawaan sebagai referensi,
+// mis. \$OMARCHY_PATH/shell/plugins/clipboard/Clipboard.qml.
+// Baca juga skill resmi omarchy-make-plugin.
+Item {
+  id: root
+}
+EOF
+      ;;
+    menu)
+      cat > "$dir/Menu.qml" <<EOF
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+// TODO: implementasikan menu mengikuti plugin bawaan sebagai referensi:
+// \$OMARCHY_PATH/shell/plugins/menu/Menu.qml.
+// Baca juga skill resmi omarchy-make-plugin.
+Item {
+  id: root
+}
+EOF
+      ;;
+    bar)
+      cat > "$dir/Bar.qml" <<EOF
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+// TODO: mengganti bar penuh adalah pekerjaan besar. Mulai dari kloning
+// bar bawaan: omarchy plugin clone omarchy.bar --edit
+// lalu ubah dari sana. Baca juga skill resmi omarchy-make-plugin.
+Item {
+  id: root
+
+  // Properti yang diinjeksi host shell (lihat Bar.qml bawaan):
+  // property var shell: null
+  // property var barConfig: ({})
+}
+EOF
+      ;;
+    service)
+      cat > "$dir/Service.qml" <<EOF
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+// Layanan latar di dalam proses omarchy-shell (pola plugin service bawaan,
+// mis. \$OMARCHY_PATH/shell/plugins/background/Background.qml).
+Item {
+  id: root
+
+  // Diinjeksi host shell.
+  property var shell: null
+
+  // TODO: implementasikan di sini. Jangan mulai Timer/proses saat idle;
+  // jalankan hanya saat benar-benar bekerja (skill omarchy-make-plugin).
+  Timer {
+    id: worker
+    interval: 5000
+    running: false
+    repeat: true
+    onTriggered: {
+      // TODO: pekerjaan periodik / deteksi perangkat.
+    }
+  }
+}
+EOF
+      ;;
+  esac
+}
+
+write_plugin_manifest() {
+  local dir="$1" id="$2" display="$3" author="$4" desc="$5" kind="$6" epkey="$7" entry="$8"
+  jq -n \
+    --arg id "$id" --arg name "$display" --arg author "$author" \
+    --arg desc "$desc" --arg kind "$kind" \
+    --arg epkey "$epkey" --arg entry "$entry" \
+    '{
+       schemaVersion: 1,
+       id: $id,
+       name: $name,
+       version: "0.1.0",
+       author: $author,
+       description: $desc,
+       kinds: [$kind],
+       entryPoints: {($epkey): $entry}
+     }
+     + (if $kind == "bar-widget" then
+          {barWidget: {
+             displayName: $name,
+             description: $desc,
+             category: "Tools",
+             allowMultiple: false,
+             defaultSection: "right"
+           }}
+        else {} end)' > "$dir/manifest.json"
 }
 
 case "$CMD" in
   buat-tema)
     NAME="${1:-}"
     [ -n "$NAME" ] || usage
+    MODE="${2:-dark}"
+    case "$MODE" in
+      dark|light) ;;
+      *) echo "Mode tidak dikenal: $MODE (pilih: dark, light)" >&2; exit 1 ;;
+    esac
     SLUG="$(slugify "$NAME")"
+    [ -n "$SLUG" ] || { echo "Nama tema tidak menghasilkan slug yang valid." >&2; exit 1; }
     DIR="$HOME/.config/omarchy/themes/$SLUG"
-    mkdir -p "$DIR"
-    cat > "$DIR/colors.toml" <<EOF
-# Tema Omarchy: $NAME
-# Dihasilkan oleh omarchy-dev buat-tema
+    if [ -e "$DIR/colors.toml" ]; then
+      echo "Error: $DIR/colors.toml sudah ada. Pilih nama lain agar tidak tertimpa." >&2
+      exit 1
+    fi
+    mkdir -p "$DIR/backgrounds"
 
-[palette]
-background = "#1a1a1a"
-surface = "#2a2a2a"
-text = "#eaeaea"
+    # Selaras omarchy-make-theme: salin colors.toml stok bermode sama agar
+    # SEMUA kunci wajib ikut (mode, accent, selection, muted, background,
+    # dark_background, ..., bright_*), bukan mengetik palette dari nol.
+    TEMPLATE=""
+    for root in "${OMARCHY_PATH:-/usr/share/omarchy}/themes" "/usr/share/omarchy/themes"; do
+      [ -d "$root" ] || continue
+      for cand in "$root"/*/colors.toml; do
+        [ -f "$cand" ] || continue
+        if grep -q "^mode = \"$MODE\"" "$cand"; then
+          TEMPLATE="$cand"
+          break 2
+        fi
+      done
+    done
+
+    if [ -n "$TEMPLATE" ]; then
+      { printf '# Tema Omarchy: %s\n# Salinan templat stok (%s, %s) — ubah semua nilai warnanya.\n# Ikuti skill resmi omarchy-make-theme (kontras teks 7:1, warna 3:1).\n\n' "$NAME" "$TEMPLATE" "$MODE"
+        cat "$TEMPLATE"
+      } > "$DIR/colors.toml"
+      echo "OK: tema '$NAME' dibuat di $DIR"
+      echo "Templat warna: $TEMPLATE (semua kunci wajib ikut)"
+    else
+      # Cadangan bila tidak ada Omarchy: palet gelap lengkap semua kunci wajib
+      # (nilai dasar tokyo-night; ubah semuanya untuk tema baru).
+      if [ "$MODE" != "dark" ]; then
+        echo "Peringatan: templat stok mode '$MODE' tidak ditemukan; memakai templat dark bawaan script." >&2
+      fi
+      cat > "$DIR/colors.toml" <<'EOF'
+# Tema Omarchy: palet dasar lengkap — ubah semua nilai untuk tema baru.
+# Ikuti skill resmi omarchy-make-theme (kontras teks 7:1, warna 3:1).
+mode = "dark"
+
 accent = "#7aa2f7"
+selection = "#292e42"
+muted = "#414868"
 
-[wallpaper]
-count = 4
-source = "unduh"
+background = "#1a1b26"
+dark_background = "#13141c"
+darker_background = "#0e0e14"
+lighter_background = "#24283b"
+
+foreground = "#a9b1d6"
+dark_foreground = "#565f89"
+light_foreground = "#b4bee6"
+bright_foreground = "#c0caf5"
+
+red = "#f7768e"
+yellow = "#e0af68"
+orange = "#eb927b"
+green = "#9ece6a"
+cyan = "#449dab"
+blue = "#7aa2f7"
+magenta = "#ad8ee6"
+brown = "#75493d"
+
+bright_red = "#ff7a93"
+bright_yellow = "#ff9e64"
+bright_green = "#b9f27c"
+bright_cyan = "#0db9d7"
+bright_blue = "#7da6ff"
+bright_magenta = "#bb9af7"
 EOF
-    echo "OK: tema '$NAME' dibuat di $DIR"
-    echo "Selanjutnya: tambahkan wallpaper, lalu jalankan 'omarchy agent look theme'"
+      # Samakan nama tema pada baris pertama berkas cadangan.
+      sed -i "1s/.*/Tema Omarchy: $NAME/" "$DIR/colors.toml" 2>/dev/null || true
+      echo "OK: tema '$NAME' dibuat di $DIR (templat bawaan script, semua kunci wajib)"
+    fi
+    echo "Selanjutnya:"
+    echo "  1. Unduh 2-4 wallpaper (>=1920x1080, JANGAN digambar dengan kode/ImageMagick)"
+    echo "     ke $DIR/backgrounds/ dengan nama 1-<nama>.jpg, 2-<nama>.jpg, dst."
+    echo "  2. Ubah nilai warna di colors.toml, lalu periksa tampilannya:"
+    echo "     omarchy agent look theme $DIR"
+    echo "  3. Bila bersih, terapkan: omarchy theme set $SLUG"
+    echo "Panduan lengkap: skill resmi omarchy-make-theme."
     ;;
 
   buat-plugin)
     NAME="${1:-}"
     KIND="${2:-bar-widget}"
     [ -n "$NAME" ] || usage
-    SLUG="$(slugify "$NAME")"
-    DIR="$HOME/.config/omarchy/plugins/$SLUG"
+    ENTRY_INFO="$(entry_key_and_file "$KIND")" || {
+      echo "Jenis plugin tidak dikenal: $KIND (pilih: bar-widget, panel, overlay, menu, service, bar)" >&2
+      exit 1
+    }
+    EPKEY="${ENTRY_INFO%% *}"
+    ENTRY_FILE="${ENTRY_INFO##* }"
+    require_jq
+    ID="$(make_plugin_id "$NAME")"
+    AUTHOR="${ID%%.*}"
+    DIR="$HOME/.config/omarchy/plugins/$ID"
+    if [ -e "$DIR/manifest.json" ]; then
+      echo "Error: $DIR sudah ada. Pilih nama/id lain agar tidak tertimpa." >&2
+      exit 1
+    fi
     mkdir -p "$DIR"
-    cat > "$DIR/manifest.json" <<EOF
-{
-  "id": "io.github.owner.$SLUG",
-  "name": "$NAME",
-  "kind": "$KIND",
-  "author": "Your Name",
-  "version": "0.1.0"
-}
-EOF
+    write_plugin_manifest "$DIR" "$ID" "$NAME" "$AUTHOR" "Plugin Omarchy: $NAME" "$KIND" "$EPKEY" "$ENTRY_FILE"
+    write_plugin_qml "$KIND" "$DIR" "$ID" "$(slugify "${NAME##*.}")"
     cat > "$DIR/AGENTS.md" <<EOF
 # $NAME ($KIND)
 
-Plugin Omarchy 4 Quattro yang dihasilkan oleh omarchy-dev.
+Plugin Omarchy yang dihasilkan oleh omarchy-dev, mengikuti format skill
+resmi \`omarchy-make-plugin\` (id: \`$ID\`).
 
-Ganti perilaku contoh di bawah ini dengan fitur yang diminta.
-Jangan mengubah berkas runtime shell Omarchy yang terinstal.
+Isi $ENTRY_FILE dengan perilaku yang diminta. Jangan mengubah berkas
+runtime shell Omarchy yang terinstal; simpan rahasia di variabel
+lingkungan, jangan hardcode kata sandi/token.
+
+Langkah berikutnya:
+  omarchy plugin validate $DIR
+  omarchy agent look plugin $DIR        # khusus bar-widget: render & cek error QML
+  omarchy bar put $ID --section right   # khusus bar-widget: pasang di bar
+  omarchy-shell shell reloadPlugins     # paksa muat ulang
 EOF
     echo "OK: plugin '$NAME' ($KIND) dibuat di $DIR"
-    echo "Selanjutnya: isi QML/manifest, jalankan 'omarchy plugin validate $DIR'"
+    echo "id: $ID"
+    echo "Selanjutnya: isi $ENTRY_FILE, lalu validasi:"
+    echo "  omarchy plugin validate $DIR"
+    if [ "$KIND" = "bar-widget" ]; then
+      echo "  omarchy agent look plugin $DIR"
+      echo "  omarchy bar put $ID --section right"
+    else
+      echo "  Jenis '$KIND' masih berupa kerangka TODO — ikuti plugin bawaan"
+      echo "  terkait di \$OMARCHY_PATH/shell/plugins/ (atau omarchy plugin clone)."
+    fi
     ;;
 
   buat-agen)
@@ -102,29 +411,49 @@ EOF
     DEVICE="${2:-}"
     [ -n "$NAME" ] || usage
     [ -n "$DEVICE" ] || usage
-    SLUG="$(slugify "$NAME")"
-    DIR="$HOME/.config/omarchy/plugins/$SLUG"
+    require_jq
+    ID="$(make_plugin_id "$NAME")"
+    AUTHOR="${ID%%.*}"
+    DIR="$HOME/.config/omarchy/plugins/$ID"
+    if [ -e "$DIR/manifest.json" ]; then
+      echo "Error: $DIR sudah ada. Pilih nama/id lain agar tidak tertimpa." >&2
+      exit 1
+    fi
     mkdir -p "$DIR"
-    cat > "$DIR/manifest.json" <<EOF
-{
-  "id": "io.github.owner.$SLUG",
-  "name": "$NAME",
-  "kind": "service",
-  "device": "$DEVICE",
-  "author": "Your Name",
-  "version": "0.1.0"
-}
-EOF
+    write_plugin_manifest "$DIR" "$ID" "$NAME" "$AUTHOR" "Agen perangkat $DEVICE: $NAME" "service" "service" "Service.qml"
+    write_plugin_qml "service" "$DIR" "$ID" "$(slugify "$NAME")"
+    HINT=""
+    case "$DEVICE" in
+      printer) HINT="Pastikan CUPS terinstal & aktif; deteksi antrean/printer lewat perintah CUPS (lpstat), bukan menebak nama antrean." ;;
+      docker)  HINT="Deteksi lewat CLI docker (docker ps/--version); jangan asumsikan daemon selalu berjalan." ;;
+      camera)  HINT="Deteksi dari /dev/video* dan v4l2-ctl --list-devices bila tersedia; uji dengan aplikasi kamera." ;;
+      mic|speaker) HINT="Deteksi perangkat audio lewat wpctl/pactl; beri jalan keluar bersih bila perangkat hilang." ;;
+      airbuds) HINT="Deteksi lewat Bluetooth (bluetoothctl devices Connected); tangani putus-sambung tanpa crash." ;;
+      *)       HINT="Cari perintah deteksi resmi perangkat ini; tambahkan panduan baru ke references/device-agents.md pada skill ini." ;;
+    esac
     cat > "$DIR/AGENTS.md" <<EOF
 # Agen Perangkat: $NAME ($DEVICE)
 
-Agen khusus Omarchy untuk menghubungkan perangkat "$DEVICE" ke PC.
+Agen khusus Omarchy (plugin service, id: \`$ID\`) untuk menghubungkan
+perangkat "$DEVICE" ke PC. Implementasikan deteksi dan pengaturan
+perangkat di Service.qml, mengikuti pola plugin service bawaan.
 
-Implementasikan deteksi dan pengaturan perangkat di sini.
-Gunakan environment variable untuk rahasia; jangan hardcoded password/token.
+Petunjuk awal ($DEVICE): $HINT
+
+Aturan:
+- Gunakan variabel lingkungan untuk rahasia; jangan hardcode password/token.
+- Jangan jalankan proses/Timer berat saat tidak ada pekerjaan.
+- Tampilkan teks tak tepercaya (output perintah/nama perangkat) sebagai
+  Text.PlainText, jangan AutoText (skill resmi omarchy-make-plugin).
+- Jangan mengubah berkas runtime shell Omarchy yang terinstal.
+
+Langkah berikutnya:
+  omarchy plugin validate $DIR
+  omarchy-shell shell reloadPlugins
 EOF
     echo "OK: agen '$NAME' untuk perangkat '$DEVICE' dibuat di $DIR"
-    echo "Selanjutnya: isi implementasi agen, lalu 'omarchy plugin validate $DIR'"
+    echo "id: $ID (plugin service)"
+    echo "Selanjutnya: isi Service.qml, lalu 'omarchy plugin validate $DIR'"
     ;;
 
   fitur)
@@ -132,6 +461,11 @@ EOF
     [ -n "$NAME" ] || usage
     echo "OK: siapkan pengembangan fitur '$NAME'"
     echo "Langkah: inspeksi struktur -> rancang -> scaffold -> isi -> validasi -> aktifkan -> kontribusi"
+    echo "Ikuti skill resmi DHH yang cocok sebagai sumber kebenaran format:"
+    echo "  tema: omarchy-make-theme | plugin/shell: omarchy-make-plugin"
+    echo "  aplikasi desktop: omarchy-make-app | game: omarchy-make-game"
+    echo "  bug/laporan & PR upstream: omarchy-contribute | crash: omarchy-diagnose-crash"
+    echo "Referensi lokal: \${OMARCHY_PATH:-/usr/share/omarchy}/default/agents/skills/"
     ;;
 
   github)
@@ -141,9 +475,12 @@ EOF
       fork|branch|pr|issue|release)
         echo "OK: aksi GitHub '$ACTION' siap dijalankan"
         echo "Langkah: fork repo Omarchy -> buat branch -> buat perubahan -> buka PR -> sertakan bukti uji"
+        echo "Routing upstream (skill omarchy-contribute): issue hanya untuk bug terverifikasi;"
+        echo "gagasan fitur ke Discussions; cari duplikat & kumpulkan diagnostik dulu;"
+        echo "minta persetujuan pengguna sebelum mengajukan issue/PR."
         ;;
       *)
-        echo "Aksi GitHub tidak dikenal: $ACTION (pilih: fork, branch, pr, issue, release)"
+        echo "Aksi GitHub tidak dikenal: $ACTION (pilih: fork, branch, pr, issue, release)" >&2
         exit 1
         ;;
     esac
@@ -166,11 +503,18 @@ EOF
   validate)
     PATH_ARG="${1:-}"
     [ -n "$PATH_ARG" ] || usage
-    if command -v omarchy >/dev/null 2>&1; then
+    if ! command -v omarchy >/dev/null 2>&1; then
+      echo "Perintah 'omarchy' tidak ditemukan di PATH." >&2
+      exit 1
+    fi
+    if [ -f "$PATH_ARG/manifest.json" ]; then
       omarchy plugin validate "$PATH_ARG"
+    elif [ -f "$PATH_ARG/colors.toml" ]; then
+      echo "Tema terdeteksi — memeriksa kunci palette, kontras, dan wallpaper:"
+      omarchy agent look theme "$PATH_ARG"
     else
-      echo "Perintah 'omarchy' tidak ditemukan di PATH."
-      echo "Validasi manual: periksa manifest.json dan berkas QML di $PATH_ARG"
+      echo "Error: $PATH_ARG bukan folder plugin (manifest.json) maupun tema (colors.toml)." >&2
+      exit 1
     fi
     ;;
 
@@ -178,19 +522,39 @@ EOF
     VERSION="${1:-}"
     [ -n "$VERSION" ] || usage
     echo "OK: persiapan rilis versi $VERSION"
-    echo "Langkah: sinkronkan versi dan tag -> CI -> preflight -> checksum -> aset rilis"
+    echo "Langkah: sinkronkan versi (manifest.json) dan tag -> CI -> preflight -> checksum -> aset rilis"
+    echo "Validasi dulu: omarchy plugin validate <folder-plugin>"
     ;;
 
   dokter)
-    echo "OK: diagnosis lingkungan/plugin"
-    echo "Perintah yang relevan: 'omarchy plugin validate <path>', 'omarchy agent look plugin'"
+    echo "Diagnosis lingkungan/plugin:"
     if command -v omarchy >/dev/null 2>&1; then
-      omarchy --version 2>/dev/null || true
+      echo "- omarchy: $(command -v omarchy)"
+      echo "- OMARCHY_PATH: ${OMARCHY_PATH:-/usr/share/omarchy}"
+    else
+      echo "- omarchy: TIDAK ditemukan di PATH"
     fi
+    if command -v jq >/dev/null 2>&1; then
+      echo "- jq: $(jq --version 2>/dev/null | head -1)"
+    else
+      echo "- jq: TIDAK ditemukan (dibutuhkan omarchy plugin validate)"
+    fi
+    if command -v git >/dev/null 2>&1; then
+      echo "- git: $(git --version | head -1)"
+    else
+      echo "- git: TIDAK ditemukan"
+    fi
+    if command -v omarchy >/dev/null 2>&1; then
+      echo "- Perintah validasi/render yang tersedia:"
+      omarchy commands --all 2>/dev/null | grep -E "plugin validate|agent look (plugin|theme)" || true
+      echo "- Plugin terpasang:"
+      omarchy plugin list 2>/dev/null | head -20 || true
+    fi
+    echo "- Untuk crash proses (segfault/core dump), ikuti skill resmi omarchy-diagnose-crash."
     ;;
 
   *)
-    echo "Perintah tidak dikenal: $CMD"
+    echo "Perintah tidak dikenal: $CMD" >&2
     usage
     ;;
 esac

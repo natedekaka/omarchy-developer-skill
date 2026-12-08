@@ -16,6 +16,22 @@ Skill ini adalah agen pengembangan pribadi Anda untuk Omarchy OS. Gunakan skill 
 - Ingin ikut berpartisipasi pengembangan Omarchy di GitHub (fork, branch, PR, issue, release).
 - Ingin memvalidasi, merilis, atau memeriksa plugin yang telah dibuat.
 
+## Hubungan dengan skill resmi Omarchy (DHH)
+
+Skill ini adalah **pintasan berbahasa Indonesia** yang berjalan di atas skill resmi Omarchy dari paket `omarchy-dev` (`omacom/omarchy`, cabang `quattro`), yang terpasang di `/usr/share/omarchy/default/agents/skills/` dan ter-link ke `~/.agents/skills` oleh `omarchy-agent-skills-link`. Skill resmi itulah **sumber kebenaran format** dan ikut ter-update bersama paket Omarchy — jangan menggandakan isinya di sini.
+
+Pemetaan perintah singkat ke skill resmi (ikuti yang resmi untuk detail pengerjaan):
+
+| Perintah skill ini | Skill resmi |
+|---|---|
+| `buat-tema` | `omarchy-make-theme` |
+| `buat-plugin`, `buat-agen` (sebagai plugin `service`) | `omarchy-make-plugin` |
+| `github`, `fitur` (kontribusi upstream) | `omarchy-contribute` |
+| `dokter` untuk crash proses | `omarchy-diagnose-crash` |
+| — (tidak ada padanan di sini) | `omarchy`, `omarchy-make-app`, `omarchy-make-game` |
+
+Kontribusi unik skill ini di luar skill resmi: perintah singkat Bahasa Indonesia dan panduan agen perangkat (printer, docker, mic, speaker, airbuds, kamera) di `references/device-agents.md`. Format scaffold pada `scripts/omarchy-dev` mengikuti format resmi: tema menyalin `colors.toml` stok dengan semua kunci wajib, dan plugin memakai folder `<username>.<nama>` dengan manifest `schemaVersion: 1` + `entryPoints` ke berkas QML.
+
 ## Perintah singkat (short commands)
 
 Panggil skill ini dengan `$omarchy-developer` dan sebutkan salah satu perintah singkat di bawah, atau jalankan helper `scripts/omarchy-dev`.
